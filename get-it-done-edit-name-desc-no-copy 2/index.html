@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Get It Done</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="white">
+    <link rel="apple-touch-icon" href="/get-it-done-icon-192.png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <!-- ═══════════════════════════════════════════════════════
+         GET IT DONE — ACCURATE CROP + HD PHOTO/PDF + EDIT PATIENT SYSTEM
+         ═══════════════════════════════════════════════════════ -->
+    <style>
+      #gi-crop-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        background: rgba(0,0,0,0.92);
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        gap: 14px;
+        touch-action: none;
+      }
+      #gi-crop-overlay.active { display: flex; }
+      #gi-crop-container {
+        position: relative;
+        width: 100%;
+        max-width: 620px;
+        flex: 1 1 auto;
+        overflow: hidden;
+        border-radius: 16px;
+        background: #050505;
+        cursor: crosshair;
+        user-select: none;
+        -webkit-user-select: none;
+        max-height: calc(100vh - 190px);
+        touch-action: none;
+      }
+      #gi-crop-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      #gi-crop-box {
+        position: absolute;
+        border: 3px solid #38bdf8;
+        box-shadow: 0 0 0 9999px rgba(0,0,0,0.58);
+        cursor: move;
+        box-sizing: border-box;
+        touch-action: none;
+      }
+      #gi-crop-box::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          linear-gradient(to right, transparent 33.333%, rgba(255,255,255,.55) 33.333%, rgba(255,255,255,.55) calc(33.333% + 1px), transparent calc(33.333% + 1px), transparent 66.666%, rgba(255,255,255,.55) 66.666%, rgba(255,255,255,.55) calc(66.666% + 1px), transparent calc(66.666% + 1px)),
+          linear-gradient(to bottom, transparent 33.333%, rgba(255,255,255,.55) 33.333%, rgba(255,255,255,.55) calc(33.333% + 1px), transparent calc(33.333% + 1px), transparent 66.666%, rgba(255,255,255,.55) 66.666%, rgba(255,255,255,.55) calc(66.666% + 1px), transparent calc(66.666% + 1px));
+      }
+      .gi-crop-handle {
+        position: absolute;
+        width: 30px;
+        height: 30px;
+        background: white;
+        border-radius: 9999px;
+        border: 3px solid #38bdf8;
+        transform: translate(-50%, -50%);
+        cursor: nwse-resize;
+        touch-action: none;
+        z-index: 10;
+        box-shadow: 0 3px 10px rgba(0,0,0,.28);
+      }
+      .gi-crop-handle[data-pos="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+      .gi-crop-handle[data-pos="ne"] { top: 0; left: 100%; cursor: nesw-resize; }
+      .gi-crop-handle[data-pos="sw"] { top: 100%; left: 0; cursor: nesw-resize; }
+      .gi-crop-handle[data-pos="se"] { top: 100%; left: 100%; cursor: nwse-resize; }
+      .gi-crop-handle[data-pos="n"]  { top: 0; left: 50%; width: 24px; height: 24px; cursor: ns-resize; }
+      .gi-crop-handle[data-pos="s"]  { top: 100%; left: 50%; width: 24px; height: 24px; cursor: ns-resize; }
+      .gi-crop-handle[data-pos="w"]  { top: 50%; left: 0; width: 24px; height: 24px; cursor: ew-resize; }
+      .gi-crop-handle[data-pos="e"]  { top: 50%; left: 100%; width: 24px; height: 24px; cursor: ew-resize; }
+      #gi-crop-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        width: 100%;
+        max-width: 620px;
+      }
+      #gi-crop-actions button {
+        padding: 15px 18px;
+        border-radius: 14px;
+        font-weight: 900;
+        font-size: 16px;
+        border: none;
+        cursor: pointer;
+        transition: opacity 0.15s, transform 0.15s;
+      }
+      #gi-crop-actions button:active { opacity: 0.75; transform: scale(.99); }
+      #gi-crop-actions .btn-cancel { background: #334155; color: #e2e8f0; }
+      #gi-crop-actions .btn-crop   { background: #059669; color: white; }
+      #gi-crop-quality-row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: #cbd5e1;
+        font-size: 13px;
+        font-weight: 700;
+        width: 100%;
+        max-width: 620px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .gi-q-btn {
+        padding: 8px 16px;
+        border-radius: 12px;
+        font-weight: 800;
+        font-size: 13px;
+        cursor: pointer;
+        border: 2px solid transparent;
+        background: #334155;
+        color: #cbd5e1;
+        transition: all 0.15s;
+      }
+      .gi-q-btn.active { background: #0ea5e9; color: white; border-color: #38bdf8; }
+      #gi-crop-help {
+        color: #94a3b8;
+        font-size: 12px;
+        text-align: center;
+        line-height: 1.35;
+        max-width: 620px;
+      }
+      #gi-copy-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 100000;
+        background: rgba(0,0,0,0.88);
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        gap: 14px;
+      }
+      #gi-copy-overlay.active { display: flex; }
+      #gi-copy-preview {
+        max-width: 520px;
+        width: 100%;
+        border-radius: 14px;
+        object-fit: contain;
+        max-height: calc(100vh - 160px);
+        background: #111;
+      }
+      #gi-copy-actions {
+        display: flex;
+        gap: 12px;
+        width: 100%;
+        max-width: 620px;
+        flex-wrap: wrap;
+      }
+      #gi-copy-actions button {
+        flex: 1;
+        min-width: 120px;
+        padding: 13px;
+        border-radius: 13px;
+        font-weight: 800;
+        font-size: 15px;
+        border: none;
+        cursor: pointer;
+      }
+      .btn-copy-save  { background: #059669; color: white; }
+      .btn-copy-copy  { background: #2563eb; color: white; }
+      .btn-copy-crop  { background: #7c3aed; color: white; }
+      .btn-copy-discard { background: #334155; color: #e2e8f0; }
+      .left-6 { left: 1.5rem; }
+      .gi-main-copy-btn {
+        position: absolute;
+        top: 1.5rem;
+        left: 5.25rem;
+        z-index: 120;
+        border: none;
+        border-radius: 9999px;
+        padding: 10px 14px;
+        background: rgba(37, 99, 235, 0.9);
+        color: white;
+        font-weight: 900;
+        font-size: 14px;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+      }
+      .gi-thumb-copy-btn {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        z-index: 20;
+        border: none;
+        border-radius: 9999px;
+        padding: 6px 9px;
+        background: rgba(15, 23, 42, 0.88);
+        color: white;
+        font-weight: 900;
+        font-size: 12px;
+        box-shadow: 0 6px 14px rgba(0,0,0,0.22);
+      }
+      .gi-main-copy-btn:active, .gi-thumb-copy-btn:active { transform: scale(0.97); }
+    </style>
+
+    <script>
+    (function() {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().then(granted => {
+          console.log('[GID] Persistent storage:', granted ? 'GRANTED' : 'DENIED (best-effort)');
+        }).catch(()=>{});
+      }
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(est => {
+          const mb = q => (q / 1024 / 1024).toFixed(1) + ' MB';
+          console.log('[GID] Storage quota:', mb(est.quota), '| used:', mb(est.usage));
+        }).catch(()=>{});
+      }
+
+      let _pendingCallback = null;
+      let _cropQuality = 0.98;
+      let _srcDataUrl = null;
+      let _reviewDataUrl = null;
+      let drag = null;
+      let cropRect = { x: 0, y: 0, w: 1, h: 1 };
+
+      const overlayHTML = `
+        <div id="gi-crop-overlay">
+          <div id="gi-crop-quality-row">
+            <span>Quality:</span>
+            <button class="gi-q-btn active" data-q="0.98">High</button>
+            <button class="gi-q-btn" data-q="0.90">Med</button>
+            <button class="gi-q-btn" data-q="0.75">Low</button>
+          </div>
+          <div id="gi-crop-container">
+            <img id="gi-crop-img" alt="preview" draggable="false" />
+            <div id="gi-crop-box">
+              <div class="gi-crop-handle" data-pos="nw"></div>
+              <div class="gi-crop-handle" data-pos="n"></div>
+              <div class="gi-crop-handle" data-pos="ne"></div>
+              <div class="gi-crop-handle" data-pos="w"></div>
+              <div class="gi-crop-handle" data-pos="e"></div>
+              <div class="gi-crop-handle" data-pos="sw"></div>
+              <div class="gi-crop-handle" data-pos="s"></div>
+              <div class="gi-crop-handle" data-pos="se"></div>
+            </div>
+          </div>
+          <div id="gi-crop-actions">
+            <button class="btn-cancel" id="gi-crop-cancel">✕ Cancel</button>
+            <button class="btn-crop" id="gi-crop-confirm">✓ Save Photo</button>
+          </div>
+          <div id="gi-crop-help">Drag inside the blue box to move. Drag corners or side dots to crop accurately. Saved PDF uses the saved high-quality crop.</div>
+        </div>`;
+
+      const copyHTML = `
+        <div id="gi-copy-overlay">
+          <img id="gi-copy-preview" alt="preview" />
+          <div id="gi-copy-actions">
+            <button class="btn-copy-discard" id="gi-copy-discard">✕ Discard</button>
+            <button class="btn-copy-crop" id="gi-copy-crop-again">✂ Crop</button>
+            <button class="btn-copy-save" id="gi-copy-save">✓ Save Photo</button>
+          </div>
+        </div>`;
+
+      document.addEventListener('DOMContentLoaded', () => {
+        document.body.insertAdjacentHTML('beforeend', overlayHTML);
+        document.body.insertAdjacentHTML('beforeend', copyHTML);
+        initCropModal();
+        initCopyOverlay();
+        installPhotoCopyButtons();
+        new MutationObserver(installPhotoCopyButtons).observe(document.body, { childList: true, subtree: true });
+      });
+
+      function initCropModal() {
+        document.querySelectorAll('.gi-q-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            _cropQuality = parseFloat(btn.dataset.q);
+            document.querySelectorAll('.gi-q-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+          });
+        });
+        document.getElementById('gi-crop-cancel').addEventListener('click', () => closeCrop(null));
+        document.getElementById('gi-crop-confirm').addEventListener('click', applyCrop);
+        initCropDrag();
+        window.addEventListener('resize', () => applyBox(cropRect));
+      }
+
+      function initCopyOverlay() {
+        const copyOverlay = document.getElementById('gi-copy-overlay');
+        const preview = document.getElementById('gi-copy-preview');
+        document.getElementById('gi-copy-discard').addEventListener('click', () => {
+          copyOverlay.classList.remove('active');
+          _pendingCallback = null;
+          _reviewDataUrl = null;
+        });
+        document.getElementById('gi-copy-crop-again').addEventListener('click', () => {
+          const cb = _pendingCallback;
+          const src = _reviewDataUrl || preview.src;
+          copyOverlay.classList.remove('active');
+          if (src) window.__GiShowCropModal(src, cb);
+        });
+        document.getElementById('gi-copy-save').addEventListener('click', () => {
+          const cb = _pendingCallback;
+          const src = _reviewDataUrl || preview.src;
+          copyOverlay.classList.remove('active');
+          if (cb && src) cb(src);
+          _pendingCallback = null;
+          _reviewDataUrl = null;
+        });
+      }
+
+      function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+      const MIN_SIZE = 0.035;
+
+      function getImageDisplayRect() {
+        const container = document.getElementById('gi-crop-container');
+        const img = document.getElementById('gi-crop-img');
+        const cr = container.getBoundingClientRect();
+        const iw = img.naturalWidth || 1;
+        const ih = img.naturalHeight || 1;
+        const imgRatio = iw / ih;
+        const contRatio = cr.width / cr.height;
+        let width, height, left, top;
+        if (contRatio > imgRatio) {
+          height = cr.height;
+          width = height * imgRatio;
+          left = (cr.width - width) / 2;
+          top = 0;
+        } else {
+          width = cr.width;
+          height = width / imgRatio;
+          left = 0;
+          top = (cr.height - height) / 2;
+        }
+        return { left, top, width, height };
+      }
+
+      function normalizeRect(r) {
+        let w = Math.max(MIN_SIZE, Math.min(1, Math.abs(r.w || MIN_SIZE)));
+        let h = Math.max(MIN_SIZE, Math.min(1, Math.abs(r.h || MIN_SIZE)));
+        let x = Math.max(0, Math.min(1 - w, r.x || 0));
+        let y = Math.max(0, Math.min(1 - h, r.y || 0));
+        return { x, y, w, h };
+      }
+
+      function applyBox(r) {
+        const box = document.getElementById('gi-crop-box');
+        if (!box) return;
+        cropRect = normalizeRect(r || cropRect);
+        const dr = getImageDisplayRect();
+        box.style.left = (dr.left + cropRect.x * dr.width) + 'px';
+        box.style.top = (dr.top + cropRect.y * dr.height) + 'px';
+        box.style.width = (cropRect.w * dr.width) + 'px';
+        box.style.height = (cropRect.h * dr.height) + 'px';
+      }
+
+      function clientToNorm(cx, cy) {
+        const container = document.getElementById('gi-crop-container');
+        const cr = container.getBoundingClientRect();
+        const dr = getImageDisplayRect();
+        return {
+          x: clamp01((cx - cr.left - dr.left) / dr.width),
+          y: clamp01((cy - cr.top - dr.top) / dr.height)
+        };
+      }
+
+      function initCropDrag() {
+        const container = document.getElementById('gi-crop-container');
+        const box = document.getElementById('gi-crop-box');
+
+        function onStart(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          const n = clientToNorm(e.clientX, e.clientY);
+          const handle = e.target && e.target.dataset ? e.target.dataset.pos : null;
+          if (handle) {
+            drag = { type: handle, sx: n.x, sy: n.y, ox: cropRect.x, oy: cropRect.y, ow: cropRect.w, oh: cropRect.h };
+          } else if (e.target === box || box.contains(e.target)) {
+            drag = { type: 'move', sx: n.x, sy: n.y, ox: cropRect.x, oy: cropRect.y, ow: cropRect.w, oh: cropRect.h };
+          } else {
+            drag = { type: 'new', sx: n.x, sy: n.y };
+            cropRect = { x: n.x, y: n.y, w: MIN_SIZE, h: MIN_SIZE };
+            applyBox(cropRect);
+          }
+          if (e.pointerId && container.setPointerCapture) {
+            try { container.setPointerCapture(e.pointerId); } catch(_) {}
+          }
+        }
+
+        function onMove(e) {
+          if (!drag) return;
+          e.preventDefault();
+          const n = clientToNorm(e.clientX, e.clientY);
+          const dx = n.x - drag.sx;
+          const dy = n.y - drag.sy;
+
+          if (drag.type === 'move') {
+            cropRect = { x: drag.ox + dx, y: drag.oy + dy, w: drag.ow, h: drag.oh };
+          } else if (drag.type === 'new') {
+            cropRect = {
+              x: Math.min(drag.sx, n.x),
+              y: Math.min(drag.sy, n.y),
+              w: Math.max(MIN_SIZE, Math.abs(n.x - drag.sx)),
+              h: Math.max(MIN_SIZE, Math.abs(n.y - drag.sy))
+            };
+          } else {
+            let left = drag.ox;
+            let top = drag.oy;
+            let right = drag.ox + drag.ow;
+            let bottom = drag.oy + drag.oh;
+            if (drag.type.includes('w')) left = clamp01(drag.ox + dx);
+            if (drag.type.includes('e')) right = clamp01(drag.ox + drag.ow + dx);
+            if (drag.type.includes('n')) top = clamp01(drag.oy + dy);
+            if (drag.type.includes('s')) bottom = clamp01(drag.oy + drag.oh + dy);
+            if (right - left < MIN_SIZE) {
+              if (drag.type.includes('w')) left = right - MIN_SIZE;
+              else right = left + MIN_SIZE;
+            }
+            if (bottom - top < MIN_SIZE) {
+              if (drag.type.includes('n')) top = bottom - MIN_SIZE;
+              else bottom = top + MIN_SIZE;
+            }
+            cropRect = { x: left, y: top, w: right - left, h: bottom - top };
+          }
+          applyBox(cropRect);
+        }
+
+        function onEnd() { drag = null; }
+        container.addEventListener('pointerdown', onStart);
+        window.addEventListener('pointermove', onMove, { passive: false });
+        window.addEventListener('pointerup', onEnd);
+        window.addEventListener('pointercancel', onEnd);
+      }
+
+      function applyCrop() {
+        const img = document.getElementById('gi-crop-img');
+        const iw = img.naturalWidth;
+        const ih = img.naturalHeight;
+        const r = normalizeRect(cropRect);
+        const sx = Math.round(r.x * iw);
+        const sy = Math.round(r.y * ih);
+        const sw = Math.max(1, Math.round(r.w * iw));
+        const sh = Math.max(1, Math.round(r.h * ih));
+        compressDataUrl(_srcDataUrl, sw, sh, sx, sy, sw, sh, _cropQuality)
+          .then(url => closeCrop(url))
+          .catch(err => { console.error('[GID] crop failed', err); alert('Unable to save crop. Please try again.'); });
+      }
+
+      function compressDataUrl(dataUrl, dw, dh, sx, sy, sw, sh, quality) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              const MAX_DIM = quality >= 0.95 ? 4096 : 3200;
+              const scale = Math.min(1, MAX_DIM / Math.max(dw, dh));
+              canvas.width  = Math.max(1, Math.round(dw * scale));
+              canvas.height = Math.max(1, Math.round(dh * scale));
+              const ctx = canvas.getContext('2d', { alpha: false });
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            } catch (err) { reject(err); }
+          };
+          img.onerror = () => reject(new Error('Unable to load image'));
+          img.src = dataUrl;
+        });
+      }
+
+      function closeCrop(resultUrl) {
+        document.getElementById('gi-crop-overlay').classList.remove('active');
+        const cb = _pendingCallback;
+        if (resultUrl && cb) cb(resultUrl);
+        _pendingCallback = null;
+        _reviewDataUrl = null;
+        drag = null;
+      }
+
+      window.__GiShowCropModal = function(dataUrl, callback) {
+        _srcDataUrl = dataUrl;
+        _pendingCallback = callback;
+        const overlay = document.getElementById('gi-crop-overlay');
+        const img = document.getElementById('gi-crop-img');
+        const container = document.getElementById('gi-crop-container');
+        img.onload = () => {
+          const ratio = (img.naturalWidth || 1) / (img.naturalHeight || 1);
+          container.style.aspectRatio = String(ratio);
+          cropRect = { x: 0, y: 0, w: 1, h: 1 };
+          requestAnimationFrame(() => applyBox(cropRect));
+        };
+        img.src = dataUrl;
+        overlay.classList.add('active');
+        setTimeout(() => applyBox(cropRect), 60);
+      };
+
+      function dataUrlToPngBlob(dataUrl) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Unable to create image blob')), 'image/png');
+          };
+          img.onerror = () => reject(new Error('Unable to load image'));
+          img.src = dataUrl;
+        });
+      }
+
+      async function copyDataUrlToClipboard(dataUrl) {
+        const blob = await dataUrlToPngBlob(dataUrl);
+        if (navigator.clipboard && window.ClipboardItem && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          return true;
+        }
+        const file = new File([blob], 'photo.png', { type: 'image/png' });
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+          await navigator.share({ files: [file], title: 'Photo' });
+          return true;
+        }
+        throw new Error('Image copy is not supported by this browser');
+      }
+
+      window.__GiCopyImageToClipboard = async function(dataUrl, button) {
+        if (!dataUrl) return;
+        const oldText = button ? button.textContent : '';
+        if (button) button.textContent = 'Copying...';
+        try {
+          await copyDataUrlToClipboard(dataUrl);
+          if (button) button.textContent = 'Copied!';
+        } catch (err) {
+          console.warn('[GID] Copy image failed:', err);
+          if (button) button.textContent = 'Open Image';
+          const w = window.open(dataUrl, '_blank');
+          if (!w) alert('Copy is blocked by this browser. Long-press the photo and choose Copy/Save Image.');
+        } finally {
+          if (button) setTimeout(() => { button.textContent = oldText || 'Copy'; }, 1400);
+        }
+      };
+
+      function installPhotoCopyButtons() {
+        document.querySelectorAll('.gi-main-copy-btn,.gi-thumb-copy-btn').forEach(btn => btn.remove());
+      }
+    })();
+    </script>
+    <!-- ── END PHOTO SYSTEM ── -->
+
+    <script type="module" crossorigin src="/assets/index-EDITDESCV1.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-EDITDESCV1.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
